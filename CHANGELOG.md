@@ -2,6 +2,20 @@
 
 All notable changes to this project are recorded here chronologically (newest first), following the Mandatory Change Audit & Verification protocol.
 
+## [2026-12-09 18:49:03 +05:30] - Step 5: Implement Non-Blocking Agent SDK Helper (sdk/logger.py) and E2E Tests
+- **Objective / User Request**: Implement the drop-in `log_event()` SDK helper in `sdk/logger.py` for real agents (such as the WhatsApp bot) so events POST asynchronously without blocking or crashing the host agent, and verify end-to-end delivery.
+- **Category**: Backend
+- **Summary of Changes**: Implemented stdlib-only `configure()` and `log_event()` in `sdk/logger.py` using daemon background threads (`urllib.request`, 2s default timeout, UTC timestamp capture at call time, and exception-safe warning logging on failure); created `backend/tests/test_sdk.py` covering live HTTP delivery through FastAPI + SQLite and unreachable-server resilience; and updated `README.md` with SDK usage and run/test instructions.
+- **Files Affected**:
+  - `[MODIFIED]` sdk/logger.py -> Implemented `configure()`, `_build_payload()`, `_post_payload()`, and non-blocking `log_event()`.
+  - `[CREATED]` backend/tests/test_sdk.py -> Added `test_log_event_sends_real_http_post_in_background` and `test_log_event_never_raises_when_server_unreachable`.
+  - `[MODIFIED]` README.md -> Updated run/test section and added `sdk/logger.py` usage instructions.
+- **Verification & Testing Proof**:
+  - `python -m pytest backend/tests -v` -> `15 passed in 2.79s` (13 DB/API tests in `test_logs.py` + 2 SDK E2E/failure-resilience tests in `test_sdk.py`), Exit Code 0.
+  - `python -m compileall -q backend/app backend/tests sdk` -> Exit Code 0.
+- **Deployment Status**: Local Only
+- **Rollback Safety**: Delete `backend/tests/test_sdk.py` and revert `sdk/logger.py` and `README.md` via `git checkout -- sdk/logger.py README.md`.
+
 ## [2026-12-09 18:17:02 +05:30] - Step 4: Implement Log Query Endpoint (GET /logs) and Summary Stats (GET /stats/summary)
 - **Objective / User Request**: Add parameterized log querying (`GET /logs` with `agent_name`, `since`, `event_type`, `status`, `limit`) and aggregate observability metrics (`GET /stats/summary` returning counts, error rate, average latency, total cost, and event-type breakdown), along with automated tests.
 - **Category**: Backend

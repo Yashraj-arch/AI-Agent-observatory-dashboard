@@ -56,15 +56,32 @@ AI observability Dashboard/
 
 ---
 
-## Running & Testing (Available once Step 2–4 are implemented)
+## Running & Testing
 
 - **Start the FastAPI dev server:**
   ```powershell
+  cd backend
   uvicorn app.main:app --reload
   ```
-  Interactive API docs will be available at `http://127.0.0.1:8000/docs`.
+  Interactive API docs are available at `http://127.0.0.1:8000/docs`.
 
 - **Run automated tests:**
   ```powershell
-  pytest
+  python -m pytest backend/tests -v
   ```
+
+---
+
+## Using the Agent SDK (`sdk/logger.py`)
+
+Copy `sdk/logger.py` into your agent project (zero external dependencies—uses Python's standard library only):
+
+```python
+from sdk.logger import configure, log_event
+
+# Optional: configure once at startup (or set OBSERVABILITY_URL / OBSERVABILITY_AGENT_NAME)
+configure(agent_name="whatsapp-bot", endpoint_url="http://127.0.0.1:8000/logs")
+
+# Fire-and-forget: sends in a background thread and never crashes your bot
+log_event("llm_call", 1420.0, "success", "312 tokens", cost_estimate=0.0021)
+```
