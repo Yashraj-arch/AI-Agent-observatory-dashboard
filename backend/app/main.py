@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from app.config import settings
 from app.database import init_db
 from app.routers.logs import router as logs_router
+from app.routers.stats import router as stats_router
 
 
 @asynccontextmanager
@@ -27,3 +28,4 @@ def health_check() -> dict[str, str]:
 
 
 app.include_router(logs_router)
+app.include_router(stats_router)
