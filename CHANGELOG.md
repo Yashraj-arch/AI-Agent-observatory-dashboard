@@ -2,6 +2,21 @@
 
 All notable changes to this project are recorded here chronologically (newest first), following the Mandatory Change Audit & Verification protocol.
 
+## [2026-12-09 16:14:56 +05:30] - Step 2: Implement SQLite Schema, WAL Connection Helper, and DB Tests
+- **Objective / User Request**: Define the 10-column `logs` table (`id`, `timestamp`, `agent_name`, `event_type`, `duration_ms`, `status`, `detail`, nullable `cost_estimate`, plus nullable reserved `trace_id` and `metadata`), add indexes on `agent_name` and `timestamp`, implement a SQLite connection + `init_db` helper with WAL mode enabled, and verify with tests.
+- **Category**: Database
+- **Summary of Changes**: Implemented `.env` and path resolution in `backend/app/config.py`, defined the explicit 10-column `logs` table and `agent_name`/`timestamp` indexes in `backend/app/models.py` (leaving `trace_id` and `metadata` unindexed for now), implemented `get_connection()` (with `sqlite3.Row`, `PRAGMA journal_mode=WAL;`, and `PRAGMA busy_timeout=5000;`) and `init_db()` in `backend/app/database.py`, and added automated schema/WAL/nullable-row tests in `backend/tests/test_logs.py`.
+- **Files Affected**:
+  - `[MODIFIED]` backend/app/config.py -> Implemented `Settings`, `.env` loader, and `DATABASE_PATH` resolution anchored to `backend/`.
+  - `[MODIFIED]` backend/app/models.py -> Defined `LOGS_TABLE_COLUMNS`, `CREATE_LOGS_TABLE_SQL` (10 columns), and `CREATE_LOGS_INDEXES_SQL` (`idx_logs_agent_name`, `idx_logs_timestamp`).
+  - `[MODIFIED]` backend/app/database.py -> Implemented `_prepare_db_path()`, `get_connection()` (WAL mode + `sqlite3.Row`), and `init_db()`.
+  - `[MODIFIED]` backend/tests/test_logs.py -> Added `test_init_db_creates_schema_indexes_and_wal_mode` and `test_insert_and_read_nullable_and_metadata_fields`.
+- **Verification & Testing Proof**:
+  - `python -m pytest backend/tests/test_logs.py -v` -> `2 passed in 0.19s`, Exit Code 0.
+  - `.\backend\.venv\Scripts\python.exe -c "..."` (`init_db()` & PRAGMA inspection) -> Created `backend/data/observability.db`, `WAL: wal`, 10 columns verified, indexes `['idx_logs_timestamp', 'idx_logs_agent_name']` verified, Exit Code 0.
+- **Deployment Status**: Local Only
+- **Rollback Safety**: Revert the four modified files via `git checkout -- backend/app/config.py backend/app/models.py backend/app/database.py backend/tests/test_logs.py` and delete `backend/data/observability.db*` if resetting the local DB.
+
 ## [2026-12-09 00:28:15 +05:30] - Step 1: Initialize Project Scaffold, Config, and Audit Log
 - **Objective / User Request**: Create the Step 1 project folder structure, configuration templates, documentation, Python package stubs, and mandatory `CHANGELOG.md` audit log so dependencies can be installed and pushed to GitHub.
 - **Category**: Configuration
