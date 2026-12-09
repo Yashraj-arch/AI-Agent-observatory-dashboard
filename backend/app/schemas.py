@@ -44,3 +44,15 @@ class LogResponse(BaseModel):
     cost_estimate: float | None = None
     trace_id: str | None = None
     metadata: dict[str, Any] | None = None
+
+
+class StatsSummaryResponse(BaseModel):
+    """Aggregate observability metrics returned by GET /stats/summary."""
+
+    total_events: int
+    success_count: int
+    failure_count: int
+    error_rate: float
+    avg_duration_ms: float
+    total_cost: float
+    breakdown_by_event_type: dict[str, int]
