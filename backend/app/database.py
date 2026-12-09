@@ -1,5 +1,6 @@
 """SQLite connection helper, WAL mode configuration, and schema initialization."""
 
+from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
 import sqlite3
@@ -24,11 +25,20 @@ def _prepare_db_path(db_path: Path | str | None) -> Path | str:
 def get_connection(db_path: Path | str | None = None) -> sqlite3.Connection:
     """Open a SQLite connection with Row mapping, WAL mode, and a busy timeout."""
     target = _prepare_db_path(db_path)
-    conn = sqlite3.connect(target)
+    conn = sqlite3.connect(target, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA busy_timeout=5000;")
     return conn
+
+
+def get_db() -> Iterator[sqlite3.Connection]:
+    """FastAPI dependency yielding a request-scoped SQLite connection."""
+    conn = get_connection()
+    try:
+        yield conn
+    finally:
+        conn.close()
 
 
 def init_db(db_path: Path | str | None = None) -> Path | str:

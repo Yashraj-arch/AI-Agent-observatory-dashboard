@@ -2,6 +2,23 @@
 
 All notable changes to this project are recorded here chronologically (newest first), following the Mandatory Change Audit & Verification protocol.
 
+## [2026-12-09 18:02:07 +05:30] - Step 3: Implement Log Ingestion API (POST /logs), Validation, and FastAPI Entrypoint
+- **Objective / User Request**: Implement Pydantic validation schemas, SQLite insert CRUD logic, `POST /logs` endpoint, FastAPI app entrypoint with startup DB initialization and `/health`, plus automated `TestClient` tests.
+- **Category**: Backend
+- **Summary of Changes**: Added `check_same_thread=False` and `get_db()` dependency in `backend/app/database.py` for safe FastAPI request-scoped SQLite connections; defined `LogCreate` and `LogResponse` schemas in `backend/app/schemas.py`; implemented UTC timestamp normalization and parameterized `insert_log()` in `backend/app/crud.py`; wired `POST /logs` (`201 Created`) in `backend/app/routers/logs.py`; configured `FastAPI` lifespan `init_db()` and `GET /health` in `backend/app/main.py`; and expanded `backend/tests/test_logs.py` with `TestClient` endpoint and validation tests.
+- **Files Affected**:
+  - `[MODIFIED]` backend/app/database.py -> Enabled `check_same_thread=False` in `get_connection()` and added `get_db()` FastAPI dependency.
+  - `[MODIFIED]` backend/app/schemas.py -> Added `LogCreate` and `LogResponse` Pydantic models with `status` (`"success" | "failure"`), non-negative checks, and whitespace trimming.
+  - `[MODIFIED]` backend/app/crud.py -> Added `_normalize_timestamp()` (UTC ISO-8601) and parameterized `insert_log()` with JSON metadata serialization.
+  - `[MODIFIED]` backend/app/routers/logs.py -> Added `POST /logs` router endpoint returning `201 Created`.
+  - `[MODIFIED]` backend/app/main.py -> Added `FastAPI` app, `lifespan` DB initialization, `GET /health`, and `logs` router mounting.
+  - `[MODIFIED]` backend/tests/test_logs.py -> Added isolated `test_client` fixture and 7 API/validation tests for `/health` and `POST /logs`.
+- **Verification & Testing Proof**:
+  - `python -m pytest backend/tests/test_logs.py -v` -> `9 passed in 1.63s` (2 DB schema/row tests + 7 FastAPI `TestClient` tests covering `/health`, `POST /logs` defaults, UTC normalization, JSON `metadata`, and `422` validation rejections), Exit Code 0.
+  - `python -m compileall -q backend/app backend/tests sdk` -> Exit Code 0.
+- **Deployment Status**: Local Only
+- **Rollback Safety**: Revert the six modified files via `git checkout -- backend/app/database.py backend/app/schemas.py backend/app/crud.py backend/app/routers/logs.py backend/app/main.py backend/tests/test_logs.py`.
+
 ## [2026-12-09 16:14:56 +05:30] - Step 2: Implement SQLite Schema, WAL Connection Helper, and DB Tests
 - **Objective / User Request**: Define the 10-column `logs` table (`id`, `timestamp`, `agent_name`, `event_type`, `duration_ms`, `status`, `detail`, nullable `cost_estimate`, plus nullable reserved `trace_id` and `metadata`), add indexes on `agent_name` and `timestamp`, implement a SQLite connection + `init_db` helper with WAL mode enabled, and verify with tests.
 - **Category**: Database
