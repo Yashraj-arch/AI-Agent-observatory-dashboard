@@ -1,7 +1,8 @@
-"""Tests for SQLite schema initialization, WAL mode, row mapping, and POST /logs."""
+"""Tests for SQLite schema, WAL mode, POST /logs, GET /logs, and GET /stats/summary."""
 
 from collections.abc import Iterator
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import sqlite3
@@ -245,3 +246,177 @@ def test_post_log_rejects_invalid_payloads(
     client, _ = test_client
     response = client.post("/logs", json=bad_payload)
     assert response.status_code == 422
+
+
+def _seed_varied_logs(client: TestClient) -> None:
+    """Insert a deterministic multi-agent, multi-status dataset for query/stats tests."""
+    now = datetime.now(timezone.utc)
+    yesterday = (now - timedelta(days=1)).isoformat()
+    thirty_mins_ago = (now - timedelta(minutes=30)).isoformat()
+    five_mins_ago = (now - timedelta(minutes=5)).isoformat()
+    one_min_ago = (now - timedelta(minutes=1)).isoformat()
+
+    events = [
+        {
+            "timestamp": yesterday,
+            "agent_name": "whatsapp-bot",
+            "event_type": "llm_call",
+            "duration_ms": 1000.0,
+            "status": "success",
+            "detail": "yesterday call",
+            "cost_estimate": 0.01,
+        },
+        {
+            "timestamp": thirty_mins_ago,
+            "agent_name": "whatsapp-bot",
+            "event_type": "message_received",
+            "duration_ms": 20.0,
+            "status": "success",
+            "detail": "user said hi",
+        },
+        {
+            "timestamp": five_mins_ago,
+            "agent_name": "whatsapp-bot",
+            "event_type": "llm_call",
+            "duration_ms": 2000.0,
+            "status": "success",
+            "detail": "400 tokens",
+            "cost_estimate": 0.004,
+            "metadata": {"model": "gpt-4o-mini"},
+        },
+        {
+            "timestamp": one_min_ago,
+            "agent_name": "whatsapp-bot",
+            "event_type": "tool_call",
+            "duration_ms": 500.0,
+            "status": "failure",
+            "detail": "calendar timeout",
+            "cost_estimate": 0.001,
+        },
+        {
+            "timestamp": one_min_ago,
+            "agent_name": "support-bot",
+            "event_type": "error",
+            "duration_ms": 80.0,
+            "status": "failure",
+            "detail": "rate limit hit",
+        },
+    ]
+    for event in events:
+        res = client.post("/logs", json=event)
+        assert res.status_code == 201
+
+
+def test_get_logs_and_stats_summary_when_empty(
+    test_client: tuple[TestClient, Path],
+) -> None:
+    client, _ = test_client
+
+    logs_res = client.get("/logs")
+    assert logs_res.status_code == 200
+    assert logs_res.json() == []
+
+    stats_res = client.get("/stats/summary")
+    assert stats_res.status_code == 200
+    assert stats_res.json() == {
+        "total_events": 0,
+        "success_count": 0,
+        "failure_count": 0,
+        "error_rate": 0.0,
+        "avg_duration_ms": 0.0,
+        "total_cost": 0.0,
+        "breakdown_by_event_type": {},
+    }
+
+
+def test_get_logs_filters_and_ordering(
+    test_client: tuple[TestClient, Path],
+) -> None:
+    client, _ = test_client
+    _seed_varied_logs(client)
+
+    all_logs = client.get("/logs").json()
+    assert len(all_logs) == 5
+    # Newest-first ordering: yesterday's log is last
+    assert all_logs[-1]["detail"] == "yesterday call"
+
+    wa_logs = client.get("/logs", params={"agent_name": "whatsapp-bot"}).json()
+    assert len(wa_logs) == 4
+    assert all(item["agent_name"] == "whatsapp-bot" for item in wa_logs)
+
+    llm_logs = client.get("/logs", params={"event_type": "llm_call"}).json()
+    assert len(llm_logs) == 2
+    assert llm_logs[0]["metadata"] == {"model": "gpt-4o-mini"}
+
+    failed_logs = client.get("/logs", params={"status": "failure"}).json()
+    assert len(failed_logs) == 2
+    assert {item["agent_name"] for item in failed_logs} == {
+        "whatsapp-bot",
+        "support-bot",
+    }
+
+    recent_wa_logs = client.get(
+        "/logs", params={"agent_name": "whatsapp-bot", "since": "2h"}
+    ).json()
+    assert len(recent_wa_logs) == 3
+    assert all(item["detail"] != "yesterday call" for item in recent_wa_logs)
+
+    today_logs = client.get("/logs", params={"since": "today"}).json()
+    assert all(item["detail"] != "yesterday call" for item in today_logs)
+
+    limited_logs = client.get("/logs", params={"limit": 2}).json()
+    assert len(limited_logs) == 2
+
+
+def test_get_stats_summary_aggregations_and_filters(
+    test_client: tuple[TestClient, Path],
+) -> None:
+    client, _ = test_client
+    _seed_varied_logs(client)
+
+    # All 5 events: 3 success, 2 failure (40.0%), durations (1000+20+2000+500+80)/5 = 720.0, cost = 0.015
+    overall = client.get("/stats/summary")
+    assert overall.status_code == 200
+    assert overall.json() == {
+        "total_events": 5,
+        "success_count": 3,
+        "failure_count": 2,
+        "error_rate": 40.0,
+        "avg_duration_ms": 720.0,
+        "total_cost": 0.015,
+        "breakdown_by_event_type": {
+            "llm_call": 2,
+            "error": 1,
+            "message_received": 1,
+            "tool_call": 1,
+        },
+    }
+
+    # Filtered: whatsapp-bot in last 2h -> 3 events (20, 2000, 500), 1 failure (33.33%), cost = 0.005
+    filtered = client.get(
+        "/stats/summary", params={"agent_name": "whatsapp-bot", "since": "2h"}
+    )
+    assert filtered.status_code == 200
+    assert filtered.json() == {
+        "total_events": 3,
+        "success_count": 2,
+        "failure_count": 1,
+        "error_rate": 33.33,
+        "avg_duration_ms": 840.0,
+        "total_cost": 0.005,
+        "breakdown_by_event_type": {
+            "llm_call": 1,
+            "message_received": 1,
+            "tool_call": 1,
+        },
+    }
+
+
+def test_invalid_since_returns_422(
+    test_client: tuple[TestClient, Path],
+) -> None:
+    client, _ = test_client
+    assert client.get("/logs", params={"since": "not-a-date"}).status_code == 422
+    assert (
+        client.get("/stats/summary", params={"since": "not-a-date"}).status_code == 422
+    )

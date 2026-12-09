@@ -2,6 +2,23 @@
 
 All notable changes to this project are recorded here chronologically (newest first), following the Mandatory Change Audit & Verification protocol.
 
+## [2026-12-09 18:17:02 +05:30] - Step 4: Implement Log Query Endpoint (GET /logs) and Summary Stats (GET /stats/summary)
+- **Objective / User Request**: Add parameterized log querying (`GET /logs` with `agent_name`, `since`, `event_type`, `status`, `limit`) and aggregate observability metrics (`GET /stats/summary` returning counts, error rate, average latency, total cost, and event-type breakdown), along with automated tests.
+- **Category**: Backend
+- **Summary of Changes**: Added `StatsSummaryResponse` in `backend/app/schemas.py`; implemented `resolve_since()`, shared `_build_where_clause()`, `get_logs()`, and `get_stats_summary()` in `backend/app/crud.py`; added `validate_since_param()` and `GET /logs` in `backend/app/routers/logs.py`; implemented `GET /stats/summary` in `backend/app/routers/stats.py`; mounted `stats_router` in `backend/app/main.py`; and added empty-DB, filter, aggregation, and invalid-`since` tests in `backend/tests/test_logs.py`.
+- **Files Affected**:
+  - `[MODIFIED]` backend/app/schemas.py -> Added `StatsSummaryResponse` Pydantic model.
+  - `[MODIFIED]` backend/app/crud.py -> Added `resolve_since()`, `_build_where_clause()`, `_row_to_dict()`, `get_logs()`, and `get_stats_summary()`.
+  - `[MODIFIED]` backend/app/routers/logs.py -> Added `validate_since_param()` and `GET /logs` endpoint.
+  - `[MODIFIED]` backend/app/routers/stats.py -> Added `GET /stats/summary` endpoint reusing `get_db` and `validate_since_param`.
+  - `[MODIFIED]` backend/app/main.py -> Registered `stats_router` on the FastAPI app.
+  - `[MODIFIED]` backend/tests/test_logs.py -> Added `_seed_varied_logs()` and 4 tests covering empty DB, `GET /logs` filters, `GET /stats/summary` math, and `422` on invalid `since`.
+- **Verification & Testing Proof**:
+  - `python -m pytest backend/tests/test_logs.py -v` -> `13 passed in 1.64s` (0 warnings), Exit Code 0.
+  - `python -m compileall -q backend/app backend/tests sdk` -> Exit Code 0.
+- **Deployment Status**: Local Only
+- **Rollback Safety**: Revert the six code files via `git checkout -- backend/app/schemas.py backend/app/crud.py backend/app/routers/logs.py backend/app/routers/stats.py backend/app/main.py backend/tests/test_logs.py`.
+
 ## [2026-12-09 18:02:07 +05:30] - Step 3: Implement Log Ingestion API (POST /logs), Validation, and FastAPI Entrypoint
 - **Objective / User Request**: Implement Pydantic validation schemas, SQLite insert CRUD logic, `POST /logs` endpoint, FastAPI app entrypoint with startup DB initialization and `/health`, plus automated `TestClient` tests.
 - **Category**: Backend
